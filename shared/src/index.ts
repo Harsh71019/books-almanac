@@ -4,6 +4,8 @@ export const BOOK_FORMATS = ['physical', 'ebook', 'audio'] as const;
 export const BOOK_STATUSES = ['want_to_read', 'reading', 'read'] as const;
 export const BOOK_SOURCES = ['google_books', 'open_library', 'manual'] as const;
 export const THEMES = ['night', 'day'] as const;
+export const PLAN_BUCKETS = ['must_read', 'recommended'] as const;
+export const PLAN_ITEM_STATUSES = ['planned', 'reading', 'read'] as const;
 
 /**
  * Maps raw genre strings from Google Books / Open Library to canonical genres.
@@ -174,11 +176,7 @@ export const bookBaseSchema = z.object({
   startedAt: nullableDate,
   finishedAt: nullableDate,
   review: z.string().trim().max(20000).nullable().optional(),
-  source: z.enum(BOOK_SOURCES).default('manual'),
-  hasEpub: z.boolean().default(false),
-  epubSize: z.number().int().min(0).nullable().optional(),
-  lastReadCfi: z.string().nullable().optional(),
-  kavitaSeriesId: z.number().int().nullable().optional()
+  source: z.enum(BOOK_SOURCES).default('manual')
 });
 
 export const createBookSchema = bookBaseSchema.superRefine((book, ctx) => {
@@ -223,7 +221,6 @@ export const bookQuerySchema = z.object({
   language: z.string().trim().min(1).max(20).optional(),
   author: z.string().trim().min(1).max(160).optional(),
   q: z.string().trim().min(1).max(160).optional(),
-  hasEpub: z.coerce.boolean().optional(),
   sort: z
     .enum(['recently_finished', 'rating', 'page_count', 'title', 'date_added'])
     .default('recently_finished'),
@@ -231,14 +228,77 @@ export const bookQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(500).default(24)
 });
 
-export const kavitaCredentialsSchema = z.object({
-  url: z.string().trim().url('Must be a valid URL'),
-  username: z.string().trim().min(1, 'Username is required'),
-  password: z.string().min(1, 'Password is required')
+export const createApiKeySchema = z.object({
+  name: z.string().trim().min(1, 'Name is required').max(80)
 });
 
-export const kavitaImportSchema = kavitaCredentialsSchema.extend({
-  seriesId: z.number().int().min(0, 'Series ID must be a non-negative integer')
+export const planItemParamSchema = z.object({
+  year: z.coerce.number().int().min(1900).max(3000),
+  itemId: z.string().regex(/^[a-f\d]{24}$/i, 'Invalid MongoDB object id')
+});
+
+export const addPlanItemSchema = z
+  .object({
+    bookId: z.string().regex(/^[a-f\d]{24}$/i, 'Invalid MongoDB object id').nullable().optional(),
+    title: z.string().trim().min(1).max(300).optional(),
+    authors: z.array(z.string().trim().min(1).max(160)).default([]),
+    coverUrl: nullableString,
+    isbn13: z
+      .string()
+      .trim()
+      .regex(/^\d{13}$/, 'ISBN-13 must be 13 digits')
+      .nullable()
+      .optional(),
+    publishedYear: z.number().int().min(1).max(2100).nullable().optional(),
+    genres: z.array(z.string().trim().min(1).max(80)).default([]),
+    pageCount: z.number().int().min(1).max(10000).nullable().optional(),
+    currentPage: z.number().int().min(0).max(10000).nullable().optional(),
+    bucket: z.enum(PLAN_BUCKETS).default('must_read'),
+    status: z.enum(PLAN_ITEM_STATUSES).default('planned'),
+    note: z.string().trim().max(1000).nullable().optional(),
+    recommendedBy: z.string().trim().max(80).nullable().optional()
+  })
+  .superRefine((item, ctx) => {
+    if (!item.bookId && !item.title) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['title'],
+        message: 'Either bookId or title is required'
+      });
+    }
+    if (item.currentPage != null && item.pageCount != null && item.currentPage > item.pageCount) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['currentPage'],
+        message: 'currentPage cannot exceed pageCount'
+      });
+    }
+  });
+
+export const updatePlanItemSchema = z
+  .object({
+    bucket: z.enum(PLAN_BUCKETS).optional(),
+    status: z.enum(PLAN_ITEM_STATUSES).optional(),
+    currentPage: z.number().int().min(0).max(10000).nullable().optional(),
+    pageCount: z.number().int().min(1).max(10000).nullable().optional(),
+    note: z.string().trim().max(1000).nullable().optional(),
+    recommendedBy: z.string().trim().max(80).nullable().optional(),
+    rating: z.number().min(0.5).max(5).multipleOf(0.5).nullable().optional()
+  })
+  .superRefine((item, ctx) => {
+    if (item.currentPage != null && item.pageCount != null && item.currentPage > item.pageCount) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['currentPage'],
+        message: 'currentPage cannot exceed pageCount'
+      });
+    }
+  });
+
+export const upsertYearPlanSchema = z.object({
+  targetBooks: z.number().int().min(1).max(500).optional(),
+  theme: z.string().trim().max(240).nullable().optional(),
+  items: z.array(addPlanItemSchema).optional()
 });
 
 export const overviewQuerySchema = z.object({
@@ -275,21 +335,12 @@ export const readingSessionQuerySchema = z.object({
 
 export type ReadingSession = z.infer<typeof readingSessionSchema>;
 export type ReadingSessionQuery = z.infer<typeof readingSessionQuerySchema>;
-
-export const epubProgressSchema = z.object({
-  cfi:           z.string().min(1),
-  percentage:    z.number().min(0).max(100),
-  estimatedPage: z.number().int().min(0).nullable().optional()
-});
-
-export const epubSessionSchema = z.object({
-  pagesRead:       z.number().int().min(1).max(5000),
-  durationSeconds: z.number().int().min(30, 'Session too short to log'),
-  date:            z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Date must be YYYY-MM-DD')
-});
-
-export type EpubProgress = z.infer<typeof epubProgressSchema>;
-export type EpubSession  = z.infer<typeof epubSessionSchema>;
+export type CreateApiKey = z.infer<typeof createApiKeySchema>;
+export type PlanBucket = (typeof PLAN_BUCKETS)[number];
+export type PlanItemStatus = (typeof PLAN_ITEM_STATUSES)[number];
+export type AddPlanItem = z.infer<typeof addPlanItemSchema>;
+export type UpdatePlanItem = z.infer<typeof updatePlanItemSchema>;
+export type UpsertYearPlan = z.infer<typeof upsertYearPlanSchema>;
 
 export type AuthLogin = z.infer<typeof authLoginSchema>;
 export type UserResponse = z.infer<typeof userResponseSchema>;

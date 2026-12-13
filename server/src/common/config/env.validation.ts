@@ -13,7 +13,11 @@ export const envSchema = z.object({
   UPLOAD_DIR: z.string().min(1).default('uploads'),
   PUBLIC_UPLOAD_PATH: z.string().min(1).default('/uploads'),
   CLIENT_BUILD_DIR: z.string().min(1).default('client/dist'),
-  GLITCHTIP_DSN: z.string().optional()
+  GLITCHTIP_DSN: z.string().optional(),
+  AI_API_KEY: z.preprocess(
+    (val) => (typeof val === 'string' && val.trim() === '' ? undefined : val),
+    z.string().trim().min(16, 'AI_API_KEY must be at least 16 characters').optional()
+  )
 });
 
 export type Env = z.infer<typeof envSchema>;

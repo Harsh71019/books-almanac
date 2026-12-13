@@ -17,7 +17,8 @@ import { UsersModule } from './users/users.module';
 import { ApiExceptionFilter } from './common/filters/api-exception.filter';
 import { HealthModule } from './health/health.module';
 import { ReadingSessionsModule } from './reading-sessions/reading-sessions.module';
-import { KavitaModule } from './kavita/kavita.module';
+import { ApiKeysModule } from './api-keys/api-keys.module';
+import { PlansModule } from './plans/plans.module';
 import { resolveConfiguredPath } from './common/utils/paths';
 
 @Module({
@@ -33,7 +34,7 @@ import { resolveConfiguredPath } from './common/utils/paths';
     LoggerModule.forRoot({
       pinoHttp: {
         level: process.env.NODE_ENV === 'production' ? 'info' : 'debug',
-        redact: ['req.headers.authorization', 'req.headers.cookie', 'res.headers["set-cookie"]'],
+        redact: ['req.headers.authorization', 'req.headers["x-api-key"]', 'req.headers.cookie', 'res.headers["set-cookie"]'],
         customProps: () => ({ service: 'reading-almanac-api' }),
         transport:
           process.env.NODE_ENV === 'production'
@@ -73,7 +74,8 @@ import { resolveConfiguredPath } from './common/utils/paths';
     SettingsModule,
     HealthModule,
     ReadingSessionsModule,
-    KavitaModule
+    ApiKeysModule,
+    PlansModule
   ],
   providers: [
     {

@@ -28,6 +28,7 @@ export function authedRequest(
   return {
     get:    (url: string) => request(server).get(url).set('Authorization', bearer),
     post:   (url: string) => request(server).post(url).set('Authorization', bearer),
+    put:    (url: string) => request(server).put(url).set('Authorization', bearer),
     patch:  (url: string) => request(server).patch(url).set('Authorization', bearer),
     delete: (url: string) => request(server).delete(url).set('Authorization', bearer),
   };

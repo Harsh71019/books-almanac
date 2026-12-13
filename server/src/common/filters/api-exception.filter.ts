@@ -55,8 +55,8 @@ export class ApiExceptionFilter implements ExceptionFilter {
       message = 'Invalid URL provided';
     }
 
-    // Never include req.body here — several routes (Kavita browse/import,
-    // login) carry passwords in the body, and this filter is @Catch()-wide.
+    // Never include req.body here — routes like login carry passwords in the
+    // body, and this filter is @Catch()-wide.
     const context = { path: request.url, method: request.method, status, code };
 
     if (status >= 500) {
@@ -64,10 +64,8 @@ export class ApiExceptionFilter implements ExceptionFilter {
       Sentry.captureException(exception, { level: 'error', extra: context });
     } else {
       this.logger.warn({ ...context, message }, 'Client error');
-      // 4xx are often still worth alerting on for a single-user app (e.g. a
-      // Kavita import failing with a 502/400 is a real, actionable failure,
-      // not routine user error like a wrong login password) — captured as
-      // 'warning' so they're visually distinct from real 5xx in Glitchtip.
+      // 4xx are captured as 'warning' so they stay visible in Glitchtip
+      // without mixing with 5xx server failures.
       Sentry.captureMessage(`${code}: ${message}`, { level: 'warning', extra: context });
     }
 

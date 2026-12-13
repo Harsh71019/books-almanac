@@ -19,9 +19,6 @@ export function buildBook(overrides: Record<string, unknown> = {}) {
     finishedAt: null,
     review: null,
     source: 'manual' as const,
-    epubPath: null,
-    epubSize: null,
-    lastReadCfi: null,
     ...overrides
   };
 }

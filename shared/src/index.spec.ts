@@ -2,6 +2,9 @@ import {
   createBookSchema,
   updateBookSchema,
   bookQuerySchema,
+  createApiKeySchema,
+  addPlanItemSchema,
+  updatePlanItemSchema,
   objectIdParamSchema,
   readingSessionSchema,
   normaliseGenre
@@ -177,6 +180,37 @@ describe('shared zod schemas & helpers', () => {
 
     it('returns unknown genre as-is', () => {
       expect(normaliseGenre('cooking')).toBe('cooking');
+    });
+  });
+
+  describe('createApiKeySchema', () => {
+    it('trims and accepts valid key name', () => {
+      expect(createApiKeySchema.parse({ name: '  Proxmox AI  ' })).toEqual({ name: 'Proxmox AI' });
+    });
+
+    it('rejects empty name', () => {
+      expect(() => createApiKeySchema.parse({ name: '   ' })).toThrow();
+    });
+  });
+
+  describe('addPlanItemSchema & updatePlanItemSchema', () => {
+    it('accepts bookId without title', () => {
+      const parsed = addPlanItemSchema.parse({
+        bookId: '507f1f77bcf86cd799439011',
+        bucket: 'recommended'
+      });
+      expect(parsed.bucket).toBe('recommended');
+      expect(parsed.status).toBe('planned');
+    });
+
+    it('rejects when neither bookId nor title is provided', () => {
+      expect(() => addPlanItemSchema.parse({ bucket: 'must_read' })).toThrow('Either bookId or title is required');
+    });
+
+    it('rejects currentPage exceeding pageCount', () => {
+      expect(() =>
+        updatePlanItemSchema.parse({ pageCount: 200, currentPage: 250 })
+      ).toThrow('currentPage cannot exceed pageCount');
     });
   });
 });
