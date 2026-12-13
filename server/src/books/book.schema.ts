@@ -55,18 +55,6 @@ export class Book {
 
   @Prop({ type: String, enum: ['google_books', 'open_library', 'manual'], default: 'manual' })
   source: 'google_books' | 'open_library' | 'manual';
-
-  @Prop({ type: String, default: null })
-  epubPath: string | null;
-
-  @Prop({ type: Number, default: null })
-  epubSize: number | null;
-
-  @Prop({ type: String, default: null })
-  lastReadCfi: string | null;
-
-  @Prop({ type: Number, default: null })
-  kavitaSeriesId: number | null;
 }
 
 export const BookSchema = SchemaFactory.createForClass(Book);
@@ -75,4 +63,3 @@ BookSchema.index({ finishedAt: -1 });
 BookSchema.index({ status: 1 });
 BookSchema.index({ genres: 1 });
 BookSchema.index({ title: 'text', authors: 'text' }, { language_override: 'searchLang' });
-BookSchema.index({ kavitaSeriesId: 1 }, { unique: true, sparse: true });

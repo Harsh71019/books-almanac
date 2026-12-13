@@ -21,10 +21,10 @@ function redactValue(value: unknown): unknown {
 }
 
 // @sentry/node's default RequestData integration captures the full request
-// body, cookies, and headers verbatim — several of our routes (Kavita
-// browse/import, login) carry passwords and bearer tokens in exactly those
-// places, so without this they'd land in Glitchtip in plaintext regardless
-// of what any individual capture call passes as `extra`.
+// body, cookies, and headers verbatim — routes like login and API-key
+// authenticated requests carry credentials in those places, so without this
+// they'd land in Glitchtip in plaintext regardless of what any individual
+// capture call passes as `extra`.
 function scrubEvent(event: ErrorEvent): ErrorEvent {
   const req = event.request;
   if (!req) return event;

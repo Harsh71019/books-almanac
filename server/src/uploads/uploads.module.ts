@@ -16,6 +16,5 @@ export class UploadsModule implements OnModuleInit {
   onModuleInit() {
     const uploadDir = resolveConfiguredPath(this.config.getOrThrow<string>('UPLOAD_DIR'));
     mkdirSync(uploadDir, { recursive: true });
-    mkdirSync(`${uploadDir}/epubs`, { recursive: true });
   }
 }

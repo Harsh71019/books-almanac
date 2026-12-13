@@ -21,10 +21,6 @@ export interface Book {
   finishedAt: string | null;
   review: string | null;
   source: BookSource;
-  hasEpub: boolean;
-  epubSize: number | null;
-  lastReadCfi: string | null;
-  kavitaSeriesId: number | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -45,7 +41,6 @@ export interface BookQuery {
   language?: string;
   author?: string;
   q?: string;
-  hasEpub?: boolean;
   sort?: 'recently_finished' | 'rating' | 'page_count' | 'title' | 'date_added';
   page?: number;
   limit?: number;
@@ -181,4 +176,86 @@ export interface SessionQuery {
   from?: string;
   to?: string;
   bookId?: string;
+}
+
+export interface ApiKeyInfo {
+  id: string;
+  name: string;
+  keyPrefix: string;
+  lastUsedAt: string | null;
+  createdAt: string;
+}
+
+export interface CreatedApiKey extends ApiKeyInfo {
+  key: string;
+}
+
+export type PlanBucket = 'must_read' | 'recommended';
+export type PlanItemStatus = 'planned' | 'reading' | 'read';
+
+export interface PlanItem {
+  id: string;
+  bookId: string | null;
+  title: string;
+  authors: string[];
+  coverUrl: string | null;
+  isbn13: string | null;
+  publishedYear: number | null;
+  genres: string[];
+  pageCount: number | null;
+  currentPage: number | null;
+  rating: number | null;
+  bucket: PlanBucket;
+  status: PlanItemStatus;
+  pct: number;
+  note: string | null;
+  recommendedBy: string | null;
+}
+
+export interface YearPlanSummary {
+  targetBooks: number;
+  totalItems: number;
+  mustReadCount: number;
+  recommendedCount: number;
+  plannedCount: number;
+  readingCount: number;
+  completedCount: number;
+  booksReadInYear: number;
+  totalPagesPlanned: number;
+  pagesReadInPlan: number;
+  pct: number;
+}
+
+export interface YearPlan {
+  year: number;
+  targetBooks: number;
+  theme: string | null;
+  items: PlanItem[];
+  summary: YearPlanSummary;
+}
+
+export interface AddPlanItemPayload {
+  bookId?: string | null;
+  title?: string;
+  authors?: string[];
+  coverUrl?: string | null;
+  isbn13?: string | null;
+  publishedYear?: number | null;
+  genres?: string[];
+  pageCount?: number | null;
+  currentPage?: number | null;
+  bucket?: PlanBucket;
+  status?: PlanItemStatus;
+  note?: string | null;
+  recommendedBy?: string | null;
+}
+
+export interface UpdatePlanItemPayload {
+  bucket?: PlanBucket;
+  status?: PlanItemStatus;
+  currentPage?: number | null;
+  pageCount?: number | null;
+  note?: string | null;
+  recommendedBy?: string | null;
+  rating?: number | null;
 }

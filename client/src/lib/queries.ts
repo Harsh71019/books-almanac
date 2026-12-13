@@ -4,7 +4,8 @@ import { captureError } from './sentry';
 import type {
   Book, BookListResponse, BookQuery, CreateBookPayload, UpdateBookPayload,
   MetaCandidate, Overview, YearStats, Knowledge,
-  ReadingSession, ReadingSessionPayload, SessionQuery, StreaksData
+  ReadingSession, ReadingSessionPayload, SessionQuery, StreaksData,
+  ApiKeyInfo, CreatedApiKey, YearPlan, AddPlanItemPayload, UpdatePlanItemPayload
 } from './types';
 
 /* ── Books ── */
@@ -62,46 +63,6 @@ export function useDeleteBook() {
       qc.invalidateQueries({ queryKey: ['stats'] });
     },
     onError: (err, id) => captureError(err, { flow: 'delete-book', bookId: id })
-  });
-}
-
-export function useSaveEpubProgress() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (payload: { id: string; cfi: string; percentage: number; estimatedPage: number | null }) =>
-      api.patch<Book>(`/books/${payload.id}/epub-progress`, {
-        cfi: payload.cfi,
-        percentage: payload.percentage,
-        estimatedPage: payload.estimatedPage
-      }),
-    onSuccess: (book) => {
-      qc.setQueryData(['book', book.id], book);
-      qc.invalidateQueries({ queryKey: ['books'] });
-      // status can auto-transition (want_to_read → reading → read) here, which
-      // feeds Overview's status counts — same broad ['stats'] as book mutations.
-      qc.invalidateQueries({ queryKey: ['stats'] });
-    },
-    onError: (err, { id }) => captureError(err, { flow: 'epub-progress', bookId: id })
-  });
-}
-
-export function useLogEpubSession() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (payload: { id: string; pagesRead: number; durationSeconds: number; date: string }) =>
-      api.post(`/books/${payload.id}/epub-session`, {
-        pagesRead: payload.pagesRead,
-        durationSeconds: payload.durationSeconds,
-        date: payload.date
-      }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['sessions'] });
-      // Broad ['stats'] — the Statistics page (useYearStats/useAllTimeStats) lives
-      // under ['stats','all'|'year',...], which the narrower streaks/overview keys
-      // never matched, so it silently never refreshed after a session was logged.
-      qc.invalidateQueries({ queryKey: ['stats'] });
-    },
-    onError: (err, { id }) => captureError(err, { flow: 'epub-session', bookId: id })
   });
 }
 
@@ -244,61 +205,100 @@ export function useStreaks(year?: number | null) {
   });
 }
 
-/* ── Kavita ── */
+/* ── API Keys ── */
 
-export interface KavitaSeries {
-  seriesId:    number;
-  title:       string;
-  coverUrl:    string;
-  format:      number;
-  formatLabel: string;
-  libraryId:   number | null;
-}
-
-export interface KavitaLibrary {
-  id:   number;
-  name: string;
-}
-
-export function useKavitaBrowse(url: string, username: string, password: string, enabled: boolean) {
-  return useQuery<KavitaSeries[]>({
-    queryKey: ['kavita', 'browse', url, username],
-    queryFn:  () => api.post<KavitaSeries[]>('/kavita/browse', { url, username, password }).catch((err) => {
-      // Never include password/username in captured context — only the
-      // Kavita server URL, which is needed to tell devices/networks apart.
-      captureError(err, { flow: 'kavita-browse', kavitaUrl: url });
-      throw err;
-    }),
-    enabled:  enabled && !!url && !!username && !!password,
-    staleTime: 60_000,
-    retry: false,
+export function useApiKeys() {
+  return useQuery<ApiKeyInfo[]>({
+    queryKey: ['api-keys'],
+    queryFn: () => api.get('/api-keys'),
+    staleTime: 60_000
   });
 }
 
-export function useKavitaLibraries(url: string, username: string, password: string, enabled: boolean) {
-  return useQuery<KavitaLibrary[]>({
-    queryKey: ['kavita', 'libraries', url, username],
-    queryFn:  () => api.post<KavitaLibrary[]>('/kavita/libraries', { url, username, password }).catch((err) => {
-      captureError(err, { flow: 'kavita-libraries', kavitaUrl: url });
-      throw err;
-    }),
-    enabled:  enabled && !!url && !!username && !!password,
-    staleTime: 60_000,
-    retry: false,
-  });
-}
-
-export function useKavitaImport() {
+export function useCreateApiKey() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (payload: { url: string; username: string; password: string; seriesId: number }) =>
-      api.post<Book & { partialImport?: boolean }>('/kavita/import', payload),
+    mutationFn: (name: string) => api.post<CreatedApiKey>('/api-keys', { name }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['books'] });
+      qc.invalidateQueries({ queryKey: ['api-keys'] });
     },
-    onError: (err, payload) => {
-      captureError(err, { flow: 'kavita-import', kavitaUrl: payload.url, seriesId: payload.seriesId });
-    }
+    onError: (err) => captureError(err, { flow: 'create-api-key' })
+  });
+}
+
+export function useRevokeApiKey() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/api-keys/${id}`),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['api-keys'] });
+    },
+    onError: (err, id) => captureError(err, { flow: 'revoke-api-key', keyId: id })
+  });
+}
+
+/* ── Year Plans ── */
+
+export function useYearPlan(year: number) {
+  return useQuery<YearPlan>({
+    queryKey: ['plans', year],
+    queryFn: () => api.get<YearPlan>(`/plans/${year}`),
+    staleTime: 60_000
+  });
+}
+
+export function useUpsertYearPlan(year: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { targetBooks?: number; theme?: string | null }) =>
+      api.put<YearPlan>(`/plans/${year}`, payload),
+    onSuccess: (plan) => {
+      qc.setQueryData(['plans', year], plan);
+      qc.invalidateQueries({ queryKey: ['settings'] });
+      qc.invalidateQueries({ queryKey: ['stats'] });
+    },
+    onError: (err) => captureError(err, { flow: 'upsert-year-plan', year })
+  });
+}
+
+export function useAddPlanItem(year: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: AddPlanItemPayload) =>
+      api.post<YearPlan>(`/plans/${year}/items`, payload),
+    onSuccess: (plan) => {
+      qc.setQueryData(['plans', year], plan);
+      qc.invalidateQueries({ queryKey: ['books'] });
+      qc.invalidateQueries({ queryKey: ['stats'] });
+    },
+    onError: (err) => captureError(err, { flow: 'add-plan-item', year })
+  });
+}
+
+export function useUpdatePlanItem(year: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ itemId, payload }: { itemId: string; payload: UpdatePlanItemPayload }) =>
+      api.patch<YearPlan>(`/plans/${year}/items/${itemId}`, payload),
+    onSuccess: (plan) => {
+      qc.setQueryData(['plans', year], plan);
+      qc.invalidateQueries({ queryKey: ['books'] });
+      qc.invalidateQueries({ queryKey: ['book'] });
+      qc.invalidateQueries({ queryKey: ['stats'] });
+    },
+    onError: (err, { itemId }) => captureError(err, { flow: 'update-plan-item', year, itemId })
+  });
+}
+
+export function useRemovePlanItem(year: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (itemId: string) =>
+      api.delete<YearPlan>(`/plans/${year}/items/${itemId}`),
+    onSuccess: (plan) => {
+      qc.setQueryData(['plans', year], plan);
+    },
+    onError: (err, itemId) => captureError(err, { flow: 'remove-plan-item', year, itemId })
   });
 }
 

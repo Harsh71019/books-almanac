@@ -483,9 +483,6 @@ export class StatsService {
       finishedAt: b.finishedAt ?? null,
       review: b.review ?? null,
       source: b.source,
-      hasEpub: !!b.epubPath,
-      epubSize: b.epubSize ?? null,
-      lastReadCfi: b.lastReadCfi ?? null,
       createdAt: b.createdAt,
       updatedAt: b.updatedAt
     };

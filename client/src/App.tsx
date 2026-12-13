@@ -19,9 +19,7 @@ const YearPage      = lazy(() => import('./pages/Year').then((m) => ({ default: 
 const SettingsPage  = lazy(() => import('./pages/Settings').then((m) => ({ default: m.SettingsPage })));
 const AddBookPage   = lazy(() => import('./pages/AddBook').then((m) => ({ default: m.AddBookPage })));
 const StreaksPage   = lazy(() => import('./pages/Streaks').then((m) => ({ default: m.StreaksPage })));
-const ReaderPage        = lazy(() => import('./pages/Reader').then((m) => ({ default: m.ReaderPage })));
-const KavitaBrowserPage = lazy(() => import('./pages/KavitaBrowser').then((m) => ({ default: m.KavitaBrowserPage })));
-const DigitalBooksPage  = lazy(() => import('./pages/DigitalBooks').then((m) => ({ default: m.DigitalBooksPage })));
+const PlanPage      = lazy(() => import('./pages/Plan').then((m) => ({ default: m.PlanPage })));
 
 function ScrollToTop() {
   const { pathname } = useLocation();
@@ -82,12 +80,10 @@ function ProtectedRoutes() {
                 <Route path="/genres"    element={<GenresPage />} />
                 <Route path="/knowledge" element={<KnowledgePage />} />
                 <Route path="/year"      element={<YearPage />} />
+                <Route path="/plan"      element={<PlanPage />} />
                 <Route path="/streaks"   element={<StreaksPage />} />
                 <Route path="/add"       element={<AddBookPage />} />
                 <Route path="/settings"  element={<SettingsPage />} />
-                <Route path="/books/:id/read" element={<ReaderPage />} />
-                <Route path="/kavita"        element={<KavitaBrowserPage />} />
-                <Route path="/digital"       element={<DigitalBooksPage />} />
                 <Route path="*"          element={<Navigate to="/" replace />} />
               </Routes>
             </motion.div>

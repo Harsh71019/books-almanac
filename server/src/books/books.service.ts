@@ -1,13 +1,9 @@
 import { Injectable, NotFoundException, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { FilterQuery, Model, SortOrder } from 'mongoose';
-import { existsSync } from 'node:fs';
-import { unlink } from 'node:fs/promises';
-import { join } from 'node:path';
 import { BookQueryDto, CreateBookDto, UpdateBookDto } from './dto';
 import { Book, BookDocument } from './book.schema';
 import { startOfNextYear, startOfYear, toDateOrNull } from '../common/utils/date';
-import { resolveConfiguredPath } from '../common/utils/paths';
 import { normaliseGenre } from '@reading-almanac/shared';
 import { CoverCacheService } from '../uploads/cover-cache.service';
 
@@ -30,14 +26,8 @@ export class BooksService {
       this.bookModel.countDocuments(filter).exec()
     ]);
 
-    const responses = items.map((book) => this.toResponse(book));
-    // epubPath in the DB doesn't guarantee the file is still on disk (e.g. a
-    // manual cleanup or interrupted import can orphan the reference) — when a
-    // caller explicitly asked for readable-in-app books, don't hand back dead ones.
-    const filtered = query.hasEpub === true ? responses.filter((b) => b.hasEpub) : responses;
-
     return {
-      items: filtered,
+      items: items.map((book) => this.toResponse(book)),
       page: query.page,
       limit: query.limit,
       total,
@@ -51,11 +41,6 @@ export class BooksService {
     const withCachedCover = await this.cacheCover(withGenres);
     const book = await this.bookModel.create(this.applyStatusDateNudges(withCachedCover));
     return this.toResponse(book.toObject());
-  }
-
-  async findByKavitaSeriesId(seriesId: number) {
-    const book = await this.bookModel.findOne({ kavitaSeriesId: seriesId }).lean().exec();
-    return book ? this.toResponse(book) : null;
   }
 
   async findOne(id: string) {
@@ -83,73 +68,6 @@ export class BooksService {
     const result = await this.bookModel.findByIdAndDelete(id).lean().exec();
     if (!result) throw new NotFoundException('Book not found');
     return { ok: true };
-  }
-
-  async attachEpub(id: string, epubPath: string, epubSize: number) {
-    const book = await this.bookModel
-      .findByIdAndUpdate(id, { $set: { epubPath, epubSize } }, { new: true })
-      .lean()
-      .exec();
-    if (!book) throw new NotFoundException('Book not found');
-    return this.toResponse(book);
-  }
-
-  async saveEpubProgress(id: string, cfi: string, percentage: number, estimatedPage: number | null | undefined) {
-    const book = await this.bookModel.findById(id).lean().exec();
-    if (!book) throw new NotFoundException('Book not found');
-
-    const update: Partial<Book> = { lastReadCfi: cfi };
-
-    if (estimatedPage != null) update.currentPage = estimatedPage;
-
-    if (percentage >= 98 && book.status !== 'read') {
-      update.status    = 'read';
-      update.finishedAt = new Date();
-    } else if (percentage > 0 && book.status === 'want_to_read') {
-      update.status   = 'reading';
-      update.startedAt = book.startedAt ?? new Date();
-    }
-
-    const updated = await this.bookModel
-      .findByIdAndUpdate(id, { $set: update }, { new: true })
-      .lean()
-      .exec();
-    if (!updated) throw new NotFoundException('Book not found');
-    return this.toResponse(updated);
-  }
-
-  async getEpubFilePath(id: string) {
-    const book = await this.bookModel.findById(id).lean().exec();
-    if (!book) throw new NotFoundException('Book not found');
-    if (!book.epubPath) throw new NotFoundException('No EPUB attached to this book');
-
-    const uploadDir = resolveConfiguredPath(process.env.UPLOAD_DIR ?? 'uploads');
-    return {
-      path: join(uploadDir, book.epubPath),
-      filename: `${book.title}.epub`
-    };
-  }
-
-  async removeEpub(id: string) {
-    const book = await this.bookModel.findById(id).lean().exec();
-    if (!book) throw new NotFoundException('Book not found');
-
-    if (book.epubPath) {
-      const uploadDir = resolveConfiguredPath(process.env.UPLOAD_DIR ?? 'uploads');
-      const fullPath = join(uploadDir, book.epubPath);
-      await unlink(fullPath).catch(() => undefined);
-    }
-
-    const updated = await this.bookModel
-      .findByIdAndUpdate(
-        id,
-        { $set: { epubPath: null, epubSize: null, lastReadCfi: null } },
-        { new: true }
-      )
-      .lean()
-      .exec();
-    if (!updated) throw new NotFoundException('Book not found');
-    return this.toResponse(updated);
   }
 
   async exportAll() {
@@ -202,10 +120,6 @@ export class BooksService {
       finishedAt: book.finishedAt ?? null,
       review: book.review ?? null,
       source: book.source,
-      hasEpub: this.epubFileExists(book.epubPath),
-      epubSize: book.epubSize ?? null,
-      lastReadCfi: book.lastReadCfi ?? null,
-      kavitaSeriesId: book.kavitaSeriesId ?? null,
       createdAt: book.createdAt,
       updatedAt: book.updatedAt
     };
@@ -217,7 +131,6 @@ export class BooksService {
     if (query.genre) filter.genres = query.genre;
     if (query.format) filter.format = query.format;
     if (query.language) filter.language = query.language;
-    if (query.hasEpub != null) filter.epubPath = query.hasEpub ? { $ne: null } : null;
     if (query.author) filter.authors = { $regex: query.author, $options: 'i' };
     if (query.q) {
       filter.$or = [
@@ -281,11 +194,5 @@ export class BooksService {
       return { ...book, finishedAt: today };
     }
     return book;
-  }
-
-  private epubFileExists(epubPath: string | null | undefined): boolean {
-    if (!epubPath) return false;
-    const uploadDir = resolveConfiguredPath(process.env.UPLOAD_DIR ?? 'uploads');
-    return existsSync(join(uploadDir, epubPath));
   }
 }

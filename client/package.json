@@ -22,7 +22,6 @@
     "@tanstack/react-query": "^5.101.1",
     "@tanstack/react-query-persist-client": "^5.101.2",
     "clsx": "^2.1.1",
-    "epubjs": "^0.3.93",
     "framer-motion": "^12.42.0",
     "marked": "^18.0.5",
     "react": "^19.2.7",
